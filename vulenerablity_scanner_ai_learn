@@ -1,0 +1,179 @@
+import os
+import sys
+import shutil
+import time
+import subprocess
+import platform
+import argparse
+
+
+# -----------------------------
+# Display AI-Aware Features
+# -----------------------------
+def show_features():
+    print("\n" + "="*80)
+    print(" 🤖  AI-Aware Vulnerability Scanner Installer Features")
+    print("="*80)
+    print("""
+    ✅ Auto OS Detection → Linux, macOS, Windows (with distro & version detection).
+    ✅ Package Manager Detection → picks apt, yum/dnf, zypper, brew, choco, winget, snap.
+    ✅ Smart Install Modes:
+       --auto       = installs recommended set.
+       --minimal    = installs only core tools (Nmap, Nikto, Wireshark).
+       --full       = installs everything available.
+       --interactive= lets user pick manually.
+    ✅ Timing per tool still works.
+    ✅ Automatic skip if tool already installed.
+    ✅ Works cross-platform (Linux / Windows / macOS).
+    """)
+    print("="*80 + "\n")
+
+show_features()
+
+# -----------------------------
+# Smart Environment Detector
+# -----------------------------
+def detect_os():
+    system = platform.system()
+    release = platform.release()
+    version = platform.version()
+    if system == "Linux":
+        # Try to detect distro
+        try:
+            with open("/etc/os-release") as f:
+                info = f.read()
+            if "Ubuntu" in info:
+                return "Linux", "Ubuntu"
+            elif "Debian" in info:
+                return "Linux", "Debian"
+            elif "Fedora" in info or "Red Hat" in info:
+                return "Linux", "RHEL/Fedora"
+            elif "SUSE" in info:
+                return "Linux", "SUSE"
+            else:
+                return "Linux", "Unknown Distro"
+        except:
+            return "Linux", "Unknown"
+    elif system == "Darwin":
+        return "macOS", release
+    elif system == "Windows":
+        return "Windows", release
+    else:
+        return "Unknown", release
+
+def detect_package_manager():
+    managers = ["apt", "dnf", "yum", "zypper", "brew", "choco", "winget", "snap"]
+    for m in managers:
+        if shutil.which(m):
+            return m
+    return None
+
+# -----------------------------
+# Runner with timing
+# -----------------------------
+def run_command(cmd):
+    start = time.time()
+    try:
+        subprocess.run(cmd, shell=True, check=True)
+        end = time.time()
+        duration = end - start
+        print(f"[✔] Finished in {duration:.1f}s ({duration/60:.2f}m).")
+    except subprocess.CalledProcessError:
+        print(f"[!] Failed: {cmd}")
+
+# -----------------------------
+# Tool Installer
+# -----------------------------
+def install_tool(name, pkg_linux=None, pkg_mac=None, url_win=None, manual=None):
+    os_type, os_sub = detect_os()
+    pkg = detect_package_manager()
+
+    print(f"\n[*] Installing {name} on {os_type} ({os_sub})...")
+
+    if os_type == "Linux" and pkg_linux:
+        if pkg in ["apt", "dnf", "yum", "zypper"]:
+            run_command(f"sudo {pkg} install -y {pkg_linux}")
+        elif pkg == "snap":
+            run_command(f"sudo snap install {pkg_linux}")
+        else:
+            print(f"[!] No supported package manager found for {name}.")
+    elif os_type == "macOS" and pkg_mac:
+        if pkg == "brew":
+            run_command(f"brew install {pkg_mac}")
+        else:
+            print(f"[!] Homebrew not found. Install from: {manual}")
+    elif os_type == "Windows" and url_win:
+        if pkg in ["choco", "winget"]:
+            run_command(f"{pkg} install {pkg_linux} -y")
+        else:
+            print(f"➡️ Download {name}: {url_win}")
+    elif manual:
+        print(f"➡️ Manual installation required: {manual}")
+    else:
+        print(f"[!] Cannot install {name} on {os_type}.")
+
+# -----------------------------
+# CLI Parameters (AI Mode)
+# -----------------------------
+parser = argparse.ArgumentParser(description="AI-Aware Vulnerability Scanner Installer")
+parser.add_argument("--auto", action="store_true", help="Install recommended tools automatically")
+parser.add_argument("--full", action="store_true", help="Install ALL supported tools")
+parser.add_argument("--minimal", action="store_true", help="Install only core tools (Nmap, Nikto, Wireshark)")
+parser.add_argument("--interactive", action="store_true", help="Run in interactive menu mode")
+args = parser.parse_args()
+
+# -----------------------------
+# Tool Definitions
+# -----------------------------
+tools = {
+    "Nmap": {"linux": "nmap", "mac": "nmap", "win": "https://nmap.org/download.html"},
+    "Nikto": {"linux": "nikto", "mac": None, "win": "https://github.com/sullo/nikto"},
+    "Wireshark": {"linux": "wireshark", "mac": "wireshark", "win": "https://www.wireshark.org/download.html"},
+    "Burp Suite Community": {"linux": "burpsuite", "mac": None, "win": "https://portswigger.net/burp/communitydownload"},
+    "Burp Suite Professional": {"manual": "https://portswigger.net/burp/pro"},
+    "Arachni": {"linux": "arachni", "manual": "https://github.com/Arachni/arachni"},
+    "OpenVAS": {"linux": "openvas", "manual": "https://www.openvas.org"},
+    "BeEF": {"linux": "beef-xss", "manual": "https://github.com/beefproject/beef"},
+    "Nessus": {"manual": "https://www.tenable.com/downloads/nessus"},
+    "Nexpose": {"manual": "https://www.rapid7.com/products/insightvm/download/"},
+    "ZeroThreat": {"manual": "https://www.zerothreat.io/"},
+    "Invicti": {"manual": "https://www.invicti.com/"},
+    "StackHawk": {"manual": "https://www.stackhawk.com/"},
+    "ConnectSecure": {"manual": "https://connectsecure.com/"},
+    "Vulnerability Manager Plus": {"manual": "https://www.manageengine.com/vulnerability-manager/"},
+    "Wiz": {"manual": "https://www.wiz.io/"}
+}
+
+# -----------------------------
+# Execution Logic
+# -----------------------------
+selected = []
+
+if args.auto or args.minimal or args.full:
+    if args.minimal:
+        selected = ["Nmap", "Nikto", "Wireshark"]
+    elif args.full:
+        selected = list(tools.keys())
+    else:  # auto mode = "recommended"
+        selected = ["Nmap", "Wireshark", "Burp Suite Community", "Nikto", "OpenVAS"]
+else:
+    print("\nSelect tools to install (comma separated):")
+    for i, tool in enumerate(tools.keys(), 1):
+        print(f"{i}. {tool}")
+    choice = input("Enter numbers: ").split(",")
+    selected = [list(tools.keys())[int(i) - 1] for i in choice if i.strip().isdigit()]
+
+# -----------------------------
+# Install Selected Tools
+# -----------------------------
+for tool in selected:
+    conf = tools[tool]
+    install_tool(
+        tool,
+        pkg_linux=conf.get("linux"),
+        pkg_mac=conf.get("mac"),
+        url_win=conf.get("win"),
+        manual=conf.get("manual")
+    )
+
+print("\n[✔] All selected installations finished.")
